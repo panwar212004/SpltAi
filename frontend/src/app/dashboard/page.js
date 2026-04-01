@@ -1,8 +1,11 @@
 "use client"
 
 import Link from 'next/link'
-import { useState, useRef } from 'react'
-import { Plus, Search, Mic, Paperclip, Pencil, ArrowRight, MoreVertical, Camera, Image as ImageIcon, X, Check, Loader2 } from 'lucide-react'
+import { useState, useRef, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { Plus, Search, Mic, Paperclip, Pencil, ArrowRight, Camera, X, Check, Loader2, Trash2, LogOut, User } from 'lucide-react'
+import { useAuth } from '@/components/AuthProvider'
+import { fetchUserProjects, deleteProjectFromDB } from '@/lib/supabase'
 
 const categories = [
     "Todo App",
@@ -11,32 +14,15 @@ const categories = [
     "Chat Application"
 ]
 
-const sampleProjects = [
-    {
-        id: 1,
-        name: "AI Chat Assistant",
-        editedAt: "2 hours ago",
-        gradient: "from-blue-500 to-purple-600",
-        initial: "A",
-        initialColor: "bg-blue-500"
-    },
-    {
-        id: 2,
-        name: "E-commerce Dashboard",
-        editedAt: "1 day ago",
-        gradient: "from-green-400 to-cyan-500",
-        initial: "E",
-        initialColor: "bg-green-500"
-    },
-    {
-        id: 3,
-        name: "Task Manager Pro",
-        editedAt: "3 days ago",
-        gradient: "from-pink-500 to-orange-400",
-        initial: "T",
-        initialColor: "bg-pink-500"
-    }
+const gradients = [
+    'from-blue-500 to-purple-600',
+    'from-green-400 to-cyan-500',
+    'from-pink-500 to-orange-400',
+    'from-yellow-400 to-red-500',
+    'from-indigo-500 to-pink-500',
+    'from-emerald-400 to-blue-500',
 ]
+const colors = ['bg-blue-500', 'bg-green-500', 'bg-pink-500', 'bg-yellow-500', 'bg-indigo-500', 'bg-emerald-500']
 
 export default function Dashboard() {
     const [prompt, setPrompt] = useState('')
@@ -47,7 +33,51 @@ export default function Dashboard() {
     const [createdProject, setCreatedProject] = useState(null)
     const [uploadedImage, setUploadedImage] = useState(null)
     const [uploadedImagePreview, setUploadedImagePreview] = useState(null)
+    const [projects, setProjects] = useState([])
+    const [projectsLoading, setProjectsLoading] = useState(true)
+    const [showUserMenu, setShowUserMenu] = useState(false)
     const fileInputRef = useRef(null)
+    const router = useRouter()
+
+    const { user, profile, loading: authLoading, signOut } = useAuth()
+
+    // Redirect if not logged in
+    useEffect(() => {
+        if (!authLoading && !user) {
+            router.push('/login')
+        }
+    }, [user, authLoading, router])
+
+    // Load user's projects from Supabase
+    useEffect(() => {
+        if (user) {
+            setProjectsLoading(true)
+            fetchUserProjects()
+                .then(p => setProjects(p || []))
+                .catch(err => console.error('Failed to load projects:', err))
+                .finally(() => setProjectsLoading(false))
+        }
+    }, [user])
+
+    const handleDeleteProject = async (e, id) => {
+        e.preventDefault(); e.stopPropagation()
+        try {
+            await deleteProjectFromDB(id)
+            setProjects(prev => prev.filter(p => p.id !== id))
+        } catch (err) {
+            console.error('Delete failed:', err)
+        }
+    }
+
+    const timeAgo = (dateStr) => {
+        if (!dateStr) return 'recently'
+        const d = new Date(dateStr)
+        const diff = (Date.now() - d.getTime()) / 1000
+        if (diff < 60) return 'just now'
+        if (diff < 3600) return `${Math.floor(diff/60)}m ago`
+        if (diff < 86400) return `${Math.floor(diff/3600)}h ago`
+        return `${Math.floor(diff/86400)}d ago`
+    }
 
     const handleImageUpload = (e) => {
         const file = e.target.files[0]
@@ -71,12 +101,9 @@ export default function Dashboard() {
 
     const handleCategoryClick = (category) => {
         setPrompt('')
-
-        // Add user message
         const userMessage = { type: 'user', text: category, isCategory: true }
         setMessages([userMessage])
 
-        // Simulate AI response
         setTimeout(() => {
             const aiMessage = {
                 type: 'ai',
@@ -85,7 +112,6 @@ export default function Dashboard() {
             setMessages(prev => [...prev, aiMessage])
             setIsCreating(true)
 
-            // Simulate project creation
             setTimeout(() => {
                 setIsCreating(false)
                 setShowSuccess(true)
@@ -130,15 +156,31 @@ export default function Dashboard() {
         setIsCreating(false)
     }
 
+    // Get user initials for avatar
+    const getUserInitial = () => {
+        const name = profile?.full_name || user?.user_metadata?.full_name || user?.email || 'U'
+        return name[0].toUpperCase()
+    }
+
+    const getUserName = () => {
+        return profile?.full_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User'
+    }
+
+    if (authLoading) {
+        return (
+            <div className="min-h-screen bg-[#0B0E14] flex items-center justify-center">
+                <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+            </div>
+        )
+    }
+
     // Success Screen
     if (showSuccess) {
         return (
             <div className="min-h-screen bg-[#0B0E14] flex items-center justify-center">
-                {/* Background Gradient */}
                 <div className="absolute inset-0 bg-gradient-to-b from-cyan-500/5 via-purple-500/5 to-pink-500/5 pointer-events-none" />
 
                 <div className="text-center relative z-10 max-w-md mx-auto px-6">
-                    {/* Success Icon */}
                     <div className="w-20 h-20 mx-auto mb-8 rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/30">
                         <Check className="w-10 h-10 text-white" />
                     </div>
@@ -150,57 +192,27 @@ export default function Dashboard() {
                         Your project is ready to start building
                     </p>
 
-                    {/* Next Steps */}
                     <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-6 mb-8">
                         <h2 className="font-semibold text-white mb-6">Next Steps</h2>
-
                         <div className="space-y-4 text-left">
                             <div className="flex items-start gap-4">
-                                <div className="w-8 h-8 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center text-sm font-bold flex-shrink-0">
-                                    1
-                                </div>
-                                <div>
-                                    <div className="font-medium text-white">Customize Your Project</div>
-                                    <div className="text-sm text-gray-500">Add features, components, and styling</div>
-                                </div>
+                                <div className="w-8 h-8 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center text-sm font-bold flex-shrink-0">1</div>
+                                <div><div className="font-medium text-white">Customize Your Project</div><div className="text-sm text-gray-500">Add features, components, and styling</div></div>
                             </div>
-
                             <div className="flex items-start gap-4">
-                                <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-sm font-bold flex-shrink-0">
-                                    2
-                                </div>
-                                <div>
-                                    <div className="font-medium text-white">Test & Preview</div>
-                                    <div className="text-sm text-gray-500">See your project in action</div>
-                                </div>
+                                <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-sm font-bold flex-shrink-0">2</div>
+                                <div><div className="font-medium text-white">Test & Preview</div><div className="text-sm text-gray-500">See your project in action</div></div>
                             </div>
-
                             <div className="flex items-start gap-4">
-                                <div className="w-8 h-8 rounded-full bg-orange-500/20 text-orange-400 flex items-center justify-center text-sm font-bold flex-shrink-0">
-                                    3
-                                </div>
-                                <div>
-                                    <div className="font-medium text-white">Deploy</div>
-                                    <div className="text-sm text-gray-500">Launch your project to the world</div>
-                                </div>
+                                <div className="w-8 h-8 rounded-full bg-orange-500/20 text-orange-400 flex items-center justify-center text-sm font-bold flex-shrink-0">3</div>
+                                <div><div className="font-medium text-white">Deploy</div><div className="text-sm text-gray-500">Launch your project to the world</div></div>
                             </div>
                         </div>
                     </div>
 
-                    {/* Action Buttons */}
                     <div className="flex gap-4 justify-center">
-                        <Link
-                            href="/workspace"
-                            className="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-6 py-3 rounded-xl transition-all hover:shadow-lg hover:shadow-blue-600/25"
-                        >
-                            Open Project
-                        </Link>
-                        <button
-                            onClick={resetState}
-                            className="bg-white/5 hover:bg-white/10 text-white font-semibold px-6 py-3 rounded-xl border border-white/10 transition-colors"
-                        >
-                            Create Another
-                        </button>
+                        <Link href="/workspace" className="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-6 py-3 rounded-xl transition-all hover:shadow-lg hover:shadow-blue-600/25">Open Project</Link>
+                        <button onClick={resetState} className="bg-white/5 hover:bg-white/10 text-white font-semibold px-6 py-3 rounded-xl border border-white/10 transition-colors">Create Another</button>
                     </div>
                 </div>
             </div>
@@ -223,8 +235,38 @@ export default function Dashboard() {
                         <Link href="/dashboard" className="text-sm text-gray-400 hover:text-white transition-colors">
                             Dashboard
                         </Link>
-                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-orange-500 to-pink-500 flex items-center justify-center text-white font-bold text-sm cursor-pointer">
-                            U
+
+                        {/* User menu */}
+                        <div className="relative">
+                            <button
+                                onClick={() => setShowUserMenu(!showUserMenu)}
+                                className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+                            >
+                                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-orange-500 to-pink-500 flex items-center justify-center text-white font-bold text-sm cursor-pointer">
+                                    {getUserInitial()}
+                                </div>
+                            </button>
+
+                            {showUserMenu && (
+                                <>
+                                    <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
+                                    <div className="absolute right-0 top-12 w-64 bg-[#1a1d24] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden">
+                                        <div className="px-4 py-3 border-b border-white/10">
+                                            <p className="text-sm font-medium text-white">{getUserName()}</p>
+                                            <p className="text-xs text-gray-500">{user?.email}</p>
+                                        </div>
+                                        <div className="p-2">
+                                            <button
+                                                onClick={async () => { setShowUserMenu(false); await signOut() }}
+                                                className="w-full flex items-center gap-3 px-3 py-2 text-sm text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                                            >
+                                                <LogOut className="w-4 h-4" />
+                                                Sign Out
+                                            </button>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -232,10 +274,8 @@ export default function Dashboard() {
 
             {/* Hero Section */}
             <div className="relative pt-16 pb-12 overflow-hidden">
-                {/* Background Gradient */}
                 <div className="absolute inset-0 bg-gradient-to-b from-blue-600/5 via-purple-600/5 to-transparent pointer-events-none" />
 
-                {/* Active gradient when creating */}
                 {messages.length > 0 && (
                     <div className="absolute inset-0 bg-gradient-to-b from-cyan-500/10 via-blue-500/10 to-purple-500/10 pointer-events-none" />
                 )}
@@ -244,7 +284,7 @@ export default function Dashboard() {
                     {messages.length === 0 ? (
                         <>
                             <h1 className="text-4xl md:text-5xl font-bold mb-4">
-                                Build something <span className="text-gradient">Amazing</span>
+                                Welcome back, <span className="text-gradient">{getUserName()}</span>
                             </h1>
                             <p className="text-gray-400 text-lg mb-10">
                                 Create apps and websites by chatting with AI
@@ -279,7 +319,6 @@ export default function Dashboard() {
 
                     {/* AI Input */}
                     <div className="max-w-2xl mx-auto mb-8">
-                        {/* Uploaded Image Preview */}
                         {uploadedImagePreview && (
                             <div className="mb-4 inline-block relative">
                                 <img
@@ -319,7 +358,6 @@ export default function Dashboard() {
                                 placeholder="Ask VoiceBuild AI to create a..."
                             />
 
-                            {/* Image/Gallery Upload Button */}
                             <button
                                 onClick={() => fileInputRef.current?.click()}
                                 className="p-2 bg-emerald-500 hover:bg-emerald-400 text-white rounded-lg transition-colors"
@@ -368,15 +406,12 @@ export default function Dashboard() {
 
             {/* Projects Section */}
             <div className="max-w-7xl mx-auto px-6 pb-20">
-                {/* Section Header */}
                 <div className="flex items-center justify-between mb-6">
                     <h2 className="text-2xl font-bold text-white">Your Projects</h2>
-                    <Link href="#" className="text-blue-400 hover:text-blue-300 text-sm font-medium flex items-center gap-1">
-                        View all <ArrowRight className="w-4 h-4" />
-                    </Link>
+                    <span className="text-sm text-gray-500">{projects.length} project{projects.length !== 1 ? 's' : ''}</span>
                 </div>
 
-                {/* Search and Filters */}
+                {/* Search */}
                 <div className="flex flex-col md:flex-row gap-4 mb-8">
                     <div className="flex-1 relative">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
@@ -385,59 +420,64 @@ export default function Dashboard() {
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="w-full bg-[#13161C] border border-white/10 rounded-lg pl-12 pr-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
-                            placeholder="Search projects..."
+                            placeholder="Search your projects..."
                         />
-                    </div>
-                    <div className="flex gap-3">
-                        <select className="bg-[#13161C] border border-white/10 rounded-lg px-4 py-3 text-gray-300 focus:outline-none focus:border-blue-500 appearance-none cursor-pointer">
-                            <option>Last edited</option>
-                            <option>Newest first</option>
-                            <option>Oldest first</option>
-                        </select>
-                        <select className="bg-[#13161C] border border-white/10 rounded-lg px-4 py-3 text-gray-300 focus:outline-none focus:border-blue-500 appearance-none cursor-pointer">
-                            <option>All creators</option>
-                            <option>Created by me</option>
-                        </select>
                     </div>
                 </div>
 
                 {/* Projects Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                    {/* New Project Card */}
-                    <Link href="/workspace" className="group">
-                        <div className="bg-[#13161C] border-2 border-dashed border-white/10 hover:border-blue-500/50 rounded-xl p-6 h-48 flex flex-col items-center justify-center transition-all hover:bg-white/[0.02]">
-                            <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center mb-4 group-hover:bg-blue-500/10 transition-colors">
-                                <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-400" />
-                            </div>
-                            <span className="font-semibold text-white mb-1">New Project</span>
-                            <span className="text-sm text-gray-500">Start creating</span>
-                        </div>
-                    </Link>
-
-                    {/* Existing Projects */}
-                    {sampleProjects.map((project) => (
-                        <Link href={`/workspace?project=${project.id}`} key={project.id} className="group">
-                            <div className="bg-[#13161C] border border-white/10 rounded-xl overflow-hidden transition-all hover:border-white/20 hover:shadow-lg">
-                                {/* Gradient Preview */}
-                                <div className={`h-32 bg-gradient-to-br ${project.gradient} relative`}>
-                                    <button className="absolute top-3 right-3 p-1.5 bg-white/10 hover:bg-white/20 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <MoreVertical className="w-4 h-4 text-white" />
-                                    </button>
+                {projectsLoading ? (
+                    <div className="flex items-center justify-center py-20">
+                        <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                        {/* New Project Card */}
+                        <Link href="/workspace" className="group">
+                            <div className="bg-[#13161C] border-2 border-dashed border-white/10 hover:border-blue-500/50 rounded-xl p-6 h-48 flex flex-col items-center justify-center transition-all hover:bg-white/[0.02]">
+                                <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center mb-4 group-hover:bg-blue-500/10 transition-colors">
+                                    <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-400" />
                                 </div>
-                                {/* Project Info */}
-                                <div className="p-4 flex items-center gap-3">
-                                    <div className={`w-8 h-8 ${project.initialColor} rounded-full flex items-center justify-center text-white text-sm font-bold`}>
-                                        {project.initial}
-                                    </div>
-                                    <div>
-                                        <div className="font-medium text-white text-sm">{project.name}</div>
-                                        <div className="text-xs text-gray-500">Edited {project.editedAt}</div>
-                                    </div>
-                                </div>
+                                <span className="font-semibold text-white mb-1">New Project</span>
+                                <span className="text-sm text-gray-500">Start creating</span>
                             </div>
                         </Link>
-                    ))}
-                </div>
+
+                        {/* User's Projects from Supabase */}
+                        {projects.filter(p => !searchQuery || p.name?.toLowerCase().includes(searchQuery.toLowerCase())).map((project, idx) => (
+                            <Link href={`/workspace?project=${project.id}`} key={project.id} className="group">
+                                <div className="bg-[#13161C] border border-white/10 rounded-xl overflow-hidden transition-all hover:border-white/20 hover:shadow-lg">
+                                    <div className={`h-32 bg-gradient-to-br ${gradients[idx % gradients.length]} relative`}>
+                                        <button onClick={(e) => handleDeleteProject(e, project.id)} className="absolute top-3 right-3 p-1.5 bg-white/10 hover:bg-red-500/80 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
+                                            <Trash2 className="w-4 h-4 text-white" />
+                                        </button>
+                                        <div className="absolute bottom-3 left-3 text-xs text-white/80 bg-black/30 px-2 py-1 rounded">
+                                            {project.file_list?.length || 0} files
+                                        </div>
+                                    </div>
+                                    <div className="p-4 flex items-center gap-3">
+                                        <div className={`w-8 h-8 ${colors[idx % colors.length]} rounded-full flex items-center justify-center text-white text-sm font-bold`}>
+                                            {(project.name || 'P')[0].toUpperCase()}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="font-medium text-white text-sm truncate">{project.name || 'Untitled'}</div>
+                                            <div className="text-xs text-gray-500">{timeAgo(project.created_at)}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
+                )}
+
+                {/* Empty state */}
+                {!projectsLoading && projects.length === 0 && (
+                    <div className="text-center py-12">
+                        <div className="text-4xl mb-4">🚀</div>
+                        <p className="text-gray-400 text-lg mb-2">No projects yet</p>
+                        <p className="text-gray-500 text-sm">Create your first project by typing a prompt above or clicking &quot;New Project&quot;</p>
+                    </div>
+                )}
             </div>
 
             {/* Floating Action Button */}

@@ -33,8 +33,13 @@ frontend/dist/
 
 # Generated files
 backend/generated_output/
+backend/projects/
+backend/logs/
 
 # Testing
 coverage/
 .coverage
 htmlcov/
+
+# Next.js
+.next/
