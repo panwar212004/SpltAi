@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: split-ai-backend
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OLLAMA_URL
+        value: ""
+      - key: OLLAMA_MODEL
+        value: "qwen2.5-coder:7b"
+      - key: PYTHON_VERSION
+        value: "3.11.0"
