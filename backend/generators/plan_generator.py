@@ -29,7 +29,7 @@ class PlanGenerator:
             logger.warning("PlanGenerator: No valid API key found!")
 
         # Model fallback chain
-        chain = os.getenv("GEMINI_MODEL_CHAIN", "gemini-2.0-flash,gemini-1.5-flash,gemini-1.5-flash-8b")
+        chain = os.getenv("GEMINI_MODEL_CHAIN", "gemini-2.5-flash,gemini-2.0-flash-lite")
         self.model_chain = [m.strip() for m in chain.split(",")]
         self.current_model_index = 0
         logger.info(f"Model chain: {self.model_chain}")
